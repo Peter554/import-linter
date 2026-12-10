@@ -305,11 +305,7 @@ class ForbiddenContract(Contract):
                     )
                 if as_packages:
                     # Importing a descendant of a forbidden module is importing the forbidden module
-                    imported_names = {
-                        ancestor_or_self
-                        for name in imported_names
-                        for ancestor_or_self in _get_name_and_ancestors(name)
-                    }
+                    imported_names = _expand_to_ancestors(imported_names)
                 for forbidden_name in imported_names & forbidden_module_names:
                     pair_names.add((source_module.name, forbidden_name))
         else:
@@ -326,11 +322,7 @@ class ForbiddenContract(Contract):
                     )
                 if as_packages:
                     # A descendant of a source module importing is the source module importing
-                    importer_names = {
-                        ancestor_or_self
-                        for name in importer_names
-                        for ancestor_or_self in _get_name_and_ancestors(name)
-                    }
+                    importer_names = _expand_to_ancestors(importer_names)
                 for source_name in importer_names & source_module_names:
                     pair_names.add((source_name, forbidden_module.name))
 
@@ -372,6 +364,15 @@ class ForbiddenContract(Contract):
         if not graph.is_module_squashed(module.name):
             importer_modules |= {Module(m) for m in graph.find_descendants(module.name)}
         return importer_modules
+
+
+def _expand_to_ancestors(names: Iterable[str]) -> set[str]:
+    """
+    Return the supplied module names, together with the names of all their ancestors.
+    """
+    return {
+        ancestor_or_self for name in names for ancestor_or_self in _get_name_and_ancestors(name)
+    }
 
 
 def _get_name_and_ancestors(name: str) -> Iterator[str]:
