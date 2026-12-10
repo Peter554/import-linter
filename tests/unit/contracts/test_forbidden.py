@@ -843,6 +843,131 @@ class TestForbiddenContract:
         )
 
 
+class TestForbiddenContractQueryDirection:
+    """
+    The quick check for connected pairs queries from whichever side has fewer modules. These
+    tests make sure both directions find the same chains, and that they match the verbose
+    mode, which skips the quick check and searches every pair.
+    """
+
+    # Each shape adds a decoy module that isn't involved in any chains, so that the same pairs
+    # are searched from the source side in one shape and from the forbidden side in the other.
+    MORE_FORBIDDEN_MODULES = (
+        ("mypackage.source_a", "mypackage.source_b"),
+        ("mypackage.forbidden_x", "mypackage.forbidden_y", "mypackage.decoy_forbidden"),
+    )
+    MORE_SOURCE_MODULES = (
+        ("mypackage.source_a", "mypackage.source_b", "mypackage.decoy_source"),
+        ("mypackage.forbidden_x", "mypackage.forbidden_y"),
+    )
+
+    @pytest.mark.parametrize(
+        "as_packages, allow_indirect_imports, expected_pairs",
+        [
+            (
+                True,
+                True,
+                [
+                    ("mypackage.source_a", "mypackage.forbidden_x"),
+                    ("mypackage.source_a", "mypackage.forbidden_y"),
+                ],
+            ),
+            (
+                True,
+                False,
+                [
+                    ("mypackage.source_a", "mypackage.forbidden_x"),
+                    ("mypackage.source_b", "mypackage.forbidden_x"),
+                    ("mypackage.source_a", "mypackage.forbidden_y"),
+                ],
+            ),
+            (
+                False,
+                True,
+                [
+                    ("mypackage.source_a", "mypackage.forbidden_y"),
+                ],
+            ),
+            (
+                False,
+                False,
+                [
+                    ("mypackage.source_b", "mypackage.forbidden_x"),
+                    ("mypackage.source_a", "mypackage.forbidden_y"),
+                ],
+            ),
+        ],
+    )
+    def test_both_query_directions_find_the_same_chains(
+        self,
+        as_packages: bool,
+        allow_indirect_imports: bool,
+        expected_pairs: list[tuple[str, str]],
+    ):
+        results = []
+        for source_modules, forbidden_modules in (
+            self.MORE_FORBIDDEN_MODULES,
+            self.MORE_SOURCE_MODULES,
+        ):
+            for verbose in (False, True):
+                contract = ForbiddenContract(
+                    name="Forbid contract",
+                    session_options={"root_packages": ["mypackage"]},
+                    contract_options={
+                        "source_modules": source_modules,
+                        "forbidden_modules": forbidden_modules,
+                        "as_packages": "true" if as_packages else "false",
+                        "allow_indirect_imports": "true" if allow_indirect_imports else "false",
+                    },
+                )
+                results.append(contract.check(graph=self._build_graph(), verbose=verbose))
+
+        first_result = results[0]
+        assert [
+            (chain["downstream_module"], chain["upstream_module"])
+            for chain in first_result.metadata["invalid_chains"]
+        ] == expected_pairs
+        for result in results[1:]:
+            assert result.kept is False
+            assert result.metadata == first_result.metadata
+
+    def _build_graph(self) -> ImportGraph:
+        graph = ImportGraph()
+        for module in (
+            "source_a",
+            "source_a.child",
+            "source_b",
+            "source_b.child",
+            "forbidden_x",
+            "forbidden_x.child",
+            "forbidden_y",
+            "middle",
+            "decoy_source",
+            "decoy_forbidden",
+        ):
+            graph.add_module(f"mypackage.{module}")
+        for importer, imported in (
+            # Only an import when treating modules as packages.
+            ("source_a.child", "forbidden_x.child"),
+            # Direct import.
+            ("source_a", "forbidden_y"),
+            # Indirect import.
+            ("source_b", "middle"),
+            ("middle", "forbidden_x"),
+            # Indirect import from a descendant, using the same route as above.
+            ("source_b.child", "middle"),
+            # The decoys are never source and forbidden modules in the same contract.
+            ("decoy_source", "decoy_forbidden"),
+        ):
+            graph.add_import(
+                importer=f"mypackage.{importer}",
+                imported=f"mypackage.{imported}",
+                line_number=1,
+                line_contents="-",
+            )
+        return graph
+
+
 class TestForbiddenContractForNamespacePackages:
     @pytest.mark.parametrize(
         "forbidden, is_kept",
