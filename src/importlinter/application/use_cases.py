@@ -756,18 +756,6 @@ def _get_exclude_type_checking_imports(user_options: UserOptions) -> bool:
     return _parse_boolean_session_option(user_options, "exclude_type_checking_imports") or False
 
 
-def _get_show_timings(user_options: UserOptions) -> bool:
-    """
-    Get a boolean (or None) for the show_timings option in user_options.
-    """
-    try:
-        show_timings_str = user_options.session_options["show_timings"]
-    except KeyError:
-        return False
-    # Cast the string to a boolean.
-    return show_timings_str in ("True", "true")
-
-
 # --- Dot graph generation ---
 
 
