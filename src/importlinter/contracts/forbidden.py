@@ -243,7 +243,10 @@ class ForbiddenContract(Contract):
         return internal_modules, external_modules
 
     def _graph_was_built_with_externals(self) -> bool:
-        return str(self.session_options.get("include_external_packages")).lower() == "true"
+        raw_value = self.session_options.get("include_external_packages")
+        if raw_value is None:
+            return False
+        return fields.BooleanField().parse(raw_value)
 
     def _find_modules_to_visit(
         self,

@@ -10,6 +10,7 @@
 * [Anthony Sottile](https://github.com/asottile)
 * [Anton Gruebel](https://github.com/gruebel)
 * [Ben Warren](https://github.com/bwarren)
+* [Chris Johnson](https://github.com/hackandtoss)
 * [Christoph Gietl](https://github.com/christophgietl)
 * [Daniel Jurczak](https://github.com/danieljurczak)
 * [Daniele Esposti](https://github.com/expobrain)
