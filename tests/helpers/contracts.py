@@ -1,3 +1,6 @@
+from typing import Any
+
+
 from grimp import ImportGraph
 
 from importlinter.application import output
@@ -9,7 +12,7 @@ class AlwaysPassesContract(Contract):
     warnings = fields.ListField(subfield=fields.StringField(), required=False)
     ignored_import_count = fields.IntegerField(required=False)
 
-    def check(self, graph: ImportGraph, verbose: bool) -> ContractCheck:
+    def check(self, graph: ImportGraph, verbose: bool, **kwargs: Any) -> ContractCheck:
         return ContractCheck(
             kept=True,
             warnings=self.warnings,  # type: ignore
@@ -24,7 +27,7 @@ class AlwaysPassesContract(Contract):
 class AlwaysFailsContract(Contract):
     warnings = fields.ListField(subfield=fields.StringField(), required=False)
 
-    def check(self, graph: ImportGraph, verbose: bool) -> ContractCheck:
+    def check(self, graph: ImportGraph, verbose: bool, **kwargs: Any) -> ContractCheck:
         return ContractCheck(kept=False, warnings=self.warnings)  # type: ignore
 
     def render_broken_contract(self, check: "ContractCheck") -> None:
@@ -32,7 +35,7 @@ class AlwaysFailsContract(Contract):
 
 
 class NoisyContract(Contract):
-    def check(self, graph: ImportGraph, verbose: bool) -> ContractCheck:
+    def check(self, graph: ImportGraph, verbose: bool, **kwargs: Any) -> ContractCheck:
         output.verbose_print(verbose, "Hello from the noisy contract!")
         return ContractCheck(kept=True)
 
@@ -50,7 +53,7 @@ class ForbiddenImportContract(Contract):
     importer = fields.ModuleField()
     imported = fields.ModuleField()
 
-    def check(self, graph: ImportGraph, verbose: bool) -> ContractCheck:
+    def check(self, graph: ImportGraph, verbose: bool, **kwargs: Any) -> ContractCheck:
         forbidden_import_details = graph.get_import_details(
             importer=self.importer.name,  # type: ignore[attr-defined]
             imported=self.imported.name,  # type: ignore[attr-defined]
@@ -78,7 +81,7 @@ class FieldsContract(Contract):
     import_field = fields.ImportExpressionField()
     required_field = fields.StringField()  # Fields are required by default.
 
-    def check(self, graph: ImportGraph, verbose: bool) -> ContractCheck:
+    def check(self, graph: ImportGraph, verbose: bool, **kwargs: Any) -> ContractCheck:
         raise NotImplementedError
 
     def render_broken_contract(self, check: "ContractCheck") -> None:
@@ -97,7 +100,7 @@ class MutationCheckContract(Contract):
     number_of_modules = fields.IntegerField()
     number_of_imports = fields.IntegerField()
 
-    def check(self, graph: ImportGraph, verbose: bool) -> ContractCheck:
+    def check(self, graph: ImportGraph, verbose: bool, **kwargs: Any) -> ContractCheck:
         number_of_modules = int(self.number_of_modules)  # type: ignore
         number_of_imports = int(self.number_of_imports)  # type: ignore
         if not all(

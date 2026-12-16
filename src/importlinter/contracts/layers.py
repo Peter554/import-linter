@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TypedDict, cast
+from typing import Any, TypedDict, cast
 from collections.abc import Sequence
 
 import grimp
@@ -192,7 +192,7 @@ class LayersContract(Contract):
                 }
             )
 
-    def check(self, graph: grimp.ImportGraph, verbose: bool) -> ContractCheck:
+    def check(self, graph: grimp.ImportGraph, verbose: bool, **kwargs: Any) -> ContractCheck:
         import_removal = contract_utils.remove_ignored_imports_and_report(
             graph=graph,
             ignored_imports=self.ignored_imports,  # type: ignore

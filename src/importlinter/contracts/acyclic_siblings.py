@@ -4,7 +4,7 @@ from importlinter.application import rendering
 import dataclasses
 from importlinter.configuration import settings
 from collections.abc import Set, Mapping
-from typing import cast
+from typing import Any, cast
 from importlinter.domain.contract import Contract, ContractCheck
 from importlinter.domain.helpers import module_expressions_to_modules
 from importlinter.domain import fields
@@ -43,7 +43,7 @@ class AcyclicSiblingsContract(Contract):
     unmatched_ignored_imports_alerting = fields.EnumField(AlertLevel, default=AlertLevel.ERROR)
     broken_contract_guidance = fields.TextField(required=False)
 
-    def check(self, graph: grimp.ImportGraph, verbose: bool) -> ContractCheck:
+    def check(self, graph: grimp.ImportGraph, verbose: bool, **kwargs: Any) -> ContractCheck:
         self._check_no_ancestors_and_descendant_expressions_are_the_same()
         ancestors = self._get_concrete_ancestors(graph)
         descendants_to_skip = self._get_concrete_skipped_descendants(graph)

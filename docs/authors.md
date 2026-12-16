@@ -40,6 +40,7 @@
 * [piglei](https://github.com/piglei)
 * [Sarmad Ali Chohan](https://github.com/chohan-sarmad-ali)
 * [Sebastian Penhouet](https://github.com/Spenhouet)
+* [Shreyas Prabhu](https://github.com/ShreyasPrabhu31)
 * [Trevin Chow](https://github.com/tmchow)
 * [Uberto Barbini](https://github.com/uberto)
 * [Uday Raj](https://github.com/udayraj1238)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import itertools
+from typing import Any
 from collections.abc import Iterable, Iterator
 
 from grimp import ImportGraph
@@ -57,7 +58,7 @@ class ForbiddenContract(Contract):
     as_packages = fields.BooleanField(required=False, default=True)
     broken_contract_guidance = fields.TextField(required=False)
 
-    def check(self, graph: ImportGraph, verbose: bool) -> ContractCheck:
+    def check(self, graph: ImportGraph, verbose: bool, **kwargs: Any) -> ContractCheck:
         is_kept = True
         invalid_chains = []
 

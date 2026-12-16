@@ -145,12 +145,15 @@ class Contract(abc.ABC):
         return getattr(cls, field_name)
 
     @abc.abstractmethod
-    def check(self, graph: ImportGraph, verbose: bool) -> "ContractCheck":
+    def check(self, graph: ImportGraph, verbose: bool, **kwargs: Any) -> "ContractCheck":
         """
         Args:
             graph:   Copy of the ImportGraph. May be mutated without affecting other contracts.
             verbose: Whether to output progress noisily. Can be used as a flag to pass
                      to output.verbose_print.
+
+        Implementations should also accept arbitrary keyword arguments (``**kwargs``), so that
+        future versions of Import Linter can pass additional arguments without breaking them.
         """
         raise NotImplementedError
 

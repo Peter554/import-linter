@@ -12,7 +12,7 @@ this are:
 You define a custom contract type by subclassing `importlinter.Contract` and implementing the
 following methods:
 
-- `check(graph: ImportGraph, verbose: bool) -> ContractCheck`:
+- `check(graph: ImportGraph, verbose: bool, **kwargs: Any) -> ContractCheck`:
     Given an import graph of your project, return a `ContractCheck` describing whether the contract was adhered to.
 
     Arguments:
@@ -21,6 +21,9 @@ following methods:
       For full details of how to use this, see the [Grimp documentation](https://grimp.readthedocs.io).
     - `verbose`: Whether we're in [verbose mode](get_started/run.md#verbose-mode). You can use this flag to determine whether to output text
       during the check, using `output.verbose_print`, as in the example below.
+    - `**kwargs`: Your method should accept arbitrary keyword arguments. Import Linter may pass
+      additional arguments to `check` in future versions, and accepting `**kwargs` means your contract
+      will keep working when it does.
 
     Returns:
 
@@ -77,7 +80,7 @@ class ForbiddenImportContract(Contract):
     importer = fields.StringField()
     imported = fields.StringField()
 
-    def check(self, graph, verbose):
+    def check(self, graph, verbose, **kwargs):
         output.verbose_print(
             verbose,
             f"Getting import details from {self.importer} to {self.imported}..."

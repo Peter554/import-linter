@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TypedDict, cast
+from typing import Any, TypedDict, cast
 
 import grimp
 from grimp import ImportGraph
@@ -53,7 +53,7 @@ class IndependenceContract(Contract):
     unmatched_ignored_imports_alerting = fields.EnumField(AlertLevel, default=AlertLevel.ERROR)
     broken_contract_guidance = fields.TextField(required=False)
 
-    def check(self, graph: ImportGraph, verbose: bool) -> ContractCheck:
+    def check(self, graph: ImportGraph, verbose: bool, **kwargs: Any) -> ContractCheck:
         import_removal = contract_utils.remove_ignored_imports_and_report(
             graph=graph,
             ignored_imports=self.ignored_imports,  # type: ignore

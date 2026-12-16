@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 import grimp
 
 from importlinter.application import contract_utils, output
@@ -72,7 +74,7 @@ class PrivateModulesContract(Contract):
                 }
             )
 
-    def check(self, graph: grimp.ImportGraph, verbose: bool) -> ContractCheck:
+    def check(self, graph: grimp.ImportGraph, verbose: bool, **kwargs: Any) -> ContractCheck:
         import_removal = contract_utils.remove_ignored_imports_and_report(
             graph=graph,
             ignored_imports=self.ignored_imports,  # type: ignore

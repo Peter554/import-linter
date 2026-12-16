@@ -17,6 +17,8 @@
   **This may cause an existing contract to break,** but this is likely to be because it is now correctly surfacing
   violations that the contract was intended to catch.
   See [overlapping packages](contract_types/forbidden.md#overlapping-packages) for the new behavior.
+* Recommend that custom contract types accept `**kwargs` in their `check` method, so that future versions can pass
+  additional arguments without breaking them. Built-in contracts now accept `**kwargs`.
 
 ## 2.17 (2026-11-18)
 
