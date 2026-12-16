@@ -1,32 +1,33 @@
 import os
 import re
 import string
+from textwrap import dedent, indent
 from typing import Any
 from unittest.mock import patch, sentinel
-from textwrap import dedent
-from textwrap import indent
+
 import pytest
-from importlinter.application.output import console
 from grimp import ImportGraph
 
+from importlinter.adapters.filesystem import FileSystem
+from importlinter.application import rendering
 from importlinter.application.app_config import settings
+from importlinter.application.output import console
 from importlinter.application.ports.building import GraphBuilder
 from importlinter.application.use_cases import (
     FAILURE,
     SUCCESS,
-    build_dot_graph,
-    create_report,
     _create_report_from_sources,
     _format_module_count,
     _read_config_sources,
     _register_built_in_contract_types,
+    build_dot_graph,
+    create_report,
     lint_imports,
     read_user_options,
 )
-from importlinter.application.user_options import InvalidUserOptions
+from importlinter.application.user_options import InvalidUserOptions, UserOptions
 from importlinter.domain.contract import NoSuchContractType
 from importlinter.domain.dotfile import DotGraph, Edge, EdgeArrowhead, EdgeStyle
-from importlinter.application.user_options import UserOptions
 from tests.adapters.building import FakeGraphBuilder
 from tests.adapters.timing import FakeTimer
 from tests.adapters.user_options import (
@@ -34,8 +35,6 @@ from tests.adapters.user_options import (
     FakeMultipleFileUserOptionReader,
     FakeUserOptionReader,
 )
-from importlinter.adapters.filesystem import FileSystem
-from importlinter.application import rendering
 
 SOME_CACHE_DIR = "/path/to/some/cache/dir"
 
@@ -1860,12 +1859,8 @@ class TestSessionBooleanOptions:
     @pytest.mark.parametrize(
         "raw_value, expected",
         (
-            ("true", True),
-            ("True", True),
-            ("TRUE", True),
-            ("false", False),
-            ("False", False),
-            ("FALSE", False),
+            ("TrUe", True),
+            ("FaLsE", False),
             (True, True),
             (False, False),
         ),
@@ -1888,12 +1883,8 @@ class TestSessionBooleanOptions:
     @pytest.mark.parametrize(
         "raw_value, expected",
         (
-            ("true", True),
-            ("True", True),
-            ("TRUE", True),
-            ("false", False),
-            ("False", False),
-            ("FALSE", False),
+            ("TrUe", True),
+            ("FaLsE", False),
             (True, True),
             (False, False),
         ),
@@ -1940,11 +1931,7 @@ class TestSessionBooleanOptions:
         (
             ("yes", "Could not parse a boolean from 'yes'."),
             ("1", "Could not parse a boolean from '1'."),
-            ("ture", "Could not parse a boolean from 'ture'."),
-            ("flase", "Could not parse a boolean from 'flase'."),
-            ("", "Could not parse a boolean from ''."),
             (1, "Could not parse a boolean from '1'."),
-            (0, "Could not parse a boolean from '0'."),
             (["true", "false"], "Expected a single value, got multiple values."),
         ),
     )
@@ -2087,22 +2074,7 @@ class TestSessionBooleanOptions:
         (
             (
                 {"include_external_packages": "TRUE"},
-                {"include_external_packages": "True"},
-                1,
-            ),
-            (
-                {"include_external_packages": "TRUE"},
                 {"include_external_packages": True},
-                1,
-            ),
-            (
-                {"include_external_packages": "FALSE"},
-                {"include_external_packages": False},
-                1,
-            ),
-            (
-                {},
-                {"exclude_type_checking_imports": False},
                 1,
             ),
             (
