@@ -1,4 +1,5 @@
 import dataclasses
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 
@@ -12,12 +13,12 @@ class UserOptions:
     Configuration supplied by the end user.
     """
 
-    session_options: dict[str, Any]
+    session_options: Mapping[str, Any]
     """
     General options relating to the running of the linter.
     """
 
-    contracts_options: list[dict[str, Any]]
+    contracts_options: Sequence[Mapping[str, Any]]
     """
     List of the options that will be used to build the contracts.
     """

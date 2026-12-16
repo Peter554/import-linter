@@ -1,30 +1,31 @@
+import contextlib
 import importlib
 import importlib.util
 import itertools
 import os
-from collections.abc import Iterable, Sequence, Set
-from dataclasses import dataclass
-from copy import copy, deepcopy
+from collections.abc import Iterable, Mapping, Sequence, Set
+from copy import deepcopy
+from dataclasses import dataclass, replace
 from typing import Any
-import contextlib
+
 from grimp import ImportGraph
 from rich.live import Live
 from rich.progress import (
-    Progress,
     BarColumn,
     MofNCompleteColumn,
+    Progress,
     TextColumn,
 )
 
 from ..application import rendering
 from ..domain.contract import Contract, InvalidContractOptions, registry
+from ..domain.dotfile import DotGraph, Edge, EdgeArrowhead, EdgeStyle
 from ..domain.fields import BooleanField, ValidationError
-from .output import console
 from . import output
 from .app_config import settings
+from .output import console
 from .ports.reporting import Report
-from .rendering import render_exception, render_report, format_duration
-from ..domain.dotfile import DotGraph, Edge, EdgeArrowhead, EdgeStyle
+from .rendering import format_duration, render_exception, render_report
 from .sentinels import NotSupplied
 from .user_options import InvalidUserOptions, UserOptions
 
@@ -437,14 +438,11 @@ def _display_filename(filename: str | None) -> str:
 
 
 def _normalize_user_options(user_options: UserOptions) -> UserOptions:
-    normalized_options = copy(user_options)
-    if "root_packages" not in normalized_options.session_options:
-        normalized_options.session_options["root_packages"] = [
-            normalized_options.session_options["root_package"]
-        ]
-    if "root_package" in normalized_options.session_options:
-        del normalized_options.session_options["root_package"]
-    return normalized_options
+    session_options = dict(user_options.session_options)
+    if "root_packages" not in session_options:
+        session_options["root_packages"] = [session_options["root_package"]]
+    session_options.pop("root_package", None)
+    return replace(user_options, session_options=session_options)
 
 
 def _get_spinner(message: str, verbose: bool) -> contextlib.AbstractContextManager:
@@ -512,7 +510,9 @@ def _build_graph(
 
 def _check_contracts(
     report: Report,
-    contracts_to_check: list[tuple[type[Contract], dict[str, Any], dict[str, Any], ImportGraph]],
+    contracts_to_check: list[
+        tuple[type[Contract], Mapping[str, Any], Mapping[str, Any], ImportGraph]
+    ],
     verbose: bool,
 ) -> Report:
     """
@@ -571,7 +571,7 @@ def _get_contract_checking_progress(verbose: bool) -> Progress:
 
 def _select_contracts(
     config_sources: list[ConfigSource], limit_to_contracts: tuple[str, ...]
-) -> list[tuple[ConfigSource, dict[str, Any]]]:
+) -> list[tuple[ConfigSource, Mapping[str, Any]]]:
     """
     Return the contracts to check, in configuration order, along with the source of each.
 
@@ -594,7 +594,7 @@ def _select_contracts(
     # where ids are optional), so they fall through to the "Could not find contract" error
     # below instead of raising KeyError.
     missing_contract_ids: list[str] = []
-    ambiguous: dict[str, list[tuple[ConfigSource, dict[str, Any]]]] = {}
+    ambiguous: dict[str, list[tuple[ConfigSource, Mapping[str, Any]]]] = {}
     selected_indexes: set[int] = set()
     for requested in limit_to_contracts:
         matches = [
