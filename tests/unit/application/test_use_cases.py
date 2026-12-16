@@ -1,31 +1,33 @@
 import os
 import re
 import string
+from textwrap import dedent, indent
 from typing import Any
-from unittest.mock import sentinel
-from textwrap import dedent
-from textwrap import indent
+from unittest.mock import patch, sentinel
+
 import pytest
-from importlinter.application.output import console
 from grimp import ImportGraph
 
+from importlinter.adapters.filesystem import FileSystem
+from importlinter.application import rendering
 from importlinter.application.app_config import settings
+from importlinter.application.output import console
 from importlinter.application.ports.building import GraphBuilder
 from importlinter.application.use_cases import (
     FAILURE,
     SUCCESS,
-    build_dot_graph,
-    create_report,
     _create_report_from_sources,
     _format_module_count,
     _read_config_sources,
     _register_built_in_contract_types,
+    build_dot_graph,
+    create_report,
     lint_imports,
+    read_user_options,
 )
-from importlinter.application.user_options import InvalidUserOptions
+from importlinter.application.user_options import InvalidUserOptions, UserOptions
 from importlinter.domain.contract import NoSuchContractType
 from importlinter.domain.dotfile import DotGraph, Edge, EdgeArrowhead, EdgeStyle
-from importlinter.application.user_options import UserOptions
 from tests.adapters.building import FakeGraphBuilder
 from tests.adapters.timing import FakeTimer
 from tests.adapters.user_options import (
@@ -33,8 +35,6 @@ from tests.adapters.user_options import (
     FakeMultipleFileUserOptionReader,
     FakeUserOptionReader,
 )
-from importlinter.adapters.filesystem import FileSystem
-from importlinter.application import rendering
 
 SOME_CACHE_DIR = "/path/to/some/cache/dir"
 
@@ -1853,3 +1853,308 @@ class TestFormatModuleCount:
     )
     def test_formats_with_thousands_separator(self, count, expected):
         assert _format_module_count(count) == expected
+
+
+class TestSessionBooleanOptions:
+    @pytest.mark.parametrize(
+        "raw_value, expected",
+        (
+            ("TrUe", True),
+            ("FaLsE", False),
+            (True, True),
+            (False, False),
+        ),
+    )
+    def test_include_external_packages_valid_values(self, raw_value, expected):
+        builder = FakeGraphBuilder()
+        self._configure(
+            session_options={
+                "root_package": "mypackage",
+                "include_external_packages": raw_value,
+            },
+            graph_builder=builder,
+        )
+
+        result = lint_imports(no_logo=True, is_debug_mode=True)
+
+        assert result == SUCCESS
+        assert builder.build_arguments["include_external_packages"] is expected
+
+    @pytest.mark.parametrize(
+        "raw_value, expected",
+        (
+            ("TrUe", True),
+            ("FaLsE", False),
+            (True, True),
+            (False, False),
+        ),
+    )
+    def test_exclude_type_checking_imports_valid_values(self, raw_value, expected):
+        builder = FakeGraphBuilder()
+        self._configure(
+            session_options={
+                "root_package": "mypackage",
+                "exclude_type_checking_imports": raw_value,
+            },
+            graph_builder=builder,
+        )
+
+        result = lint_imports(no_logo=True, is_debug_mode=True)
+
+        assert result == SUCCESS
+        assert builder.build_arguments["exclude_type_checking_imports"] is expected
+
+    def test_omitted_defaults_for_session_booleans(self):
+        builder = FakeGraphBuilder()
+        timer = FakeTimer()
+        timer.setup(tick_duration=5, increment=10)
+        self._configure(
+            session_options={"root_package": "mypackage"},
+            graph_builder=builder,
+            timer=timer,
+        )
+
+        with console.capture() as capture:
+            result = lint_imports(no_logo=True, is_debug_mode=True)
+
+        assert result == SUCCESS
+        assert builder.build_arguments["include_external_packages"] is None
+        assert builder.build_arguments["exclude_type_checking_imports"] is False
+        assert "Graph build duration" not in capture.get()
+
+    @pytest.mark.parametrize(
+        "option_name",
+        ("include_external_packages", "exclude_type_checking_imports"),
+    )
+    @pytest.mark.parametrize(
+        "invalid_value, expected_error_detail",
+        (
+            ("yes", "Could not parse a boolean from 'yes'."),
+            ("1", "Could not parse a boolean from '1'."),
+            (1, "Could not parse a boolean from '1'."),
+            (["true", "false"], "Expected a single value, got multiple values."),
+        ),
+    )
+    def test_invalid_session_boolean_raises_in_debug_mode(
+        self, option_name, invalid_value, expected_error_detail
+    ):
+        self._configure(
+            session_options={
+                "root_package": "mypackage",
+                option_name: invalid_value,
+            }
+        )
+
+        with pytest.raises(
+            InvalidUserOptions,
+            match=re.escape(f"Invalid '{option_name}': {expected_error_detail}"),
+        ):
+            lint_imports(no_logo=True, is_debug_mode=True)
+
+    @pytest.mark.parametrize(
+        "option_name",
+        ("include_external_packages", "exclude_type_checking_imports"),
+    )
+    def test_invalid_session_boolean_renders_error_and_fails_without_debug_mode(self, option_name):
+        self._configure(
+            session_options={
+                "root_package": "mypackage",
+                option_name: "ture",
+            }
+        )
+
+        with console.capture() as capture:
+            result = lint_imports(no_logo=True, is_debug_mode=False)
+
+        assert result == FAILURE
+        assert f"Invalid '{option_name}': Could not parse a boolean from 'ture'." in capture.get()
+
+    @pytest.mark.parametrize(
+        "option_name",
+        ("include_external_packages", "exclude_type_checking_imports"),
+    )
+    def test_invalid_session_boolean_rejected_by_create_report_and_read_user_options(
+        self, option_name
+    ):
+        user_options = UserOptions(
+            session_options={"root_packages": ["mypackage"], option_name: "yes"},
+            contracts_options=[],
+        )
+        settings.configure(
+            USER_OPTION_READERS={"foo": FakeUserOptionReader(user_options)},
+            GRAPH_BUILDER=FakeGraphBuilder(),
+        )
+
+        expected_message = re.escape(
+            f"Invalid '{option_name}': Could not parse a boolean from 'yes'."
+        )
+        with pytest.raises(InvalidUserOptions, match=expected_message):
+            read_user_options()
+        with pytest.raises(InvalidUserOptions, match=expected_message):
+            create_report(user_options)
+
+    def test_invalid_session_boolean_in_unselected_multi_file_config_includes_filename(self):
+        reader = FakeMultipleFileUserOptionReader(
+            {
+                "main.ini": UserOptions(
+                    session_options={
+                        "root_package": "mypackage",
+                        "contract_types": [
+                            "always_passes: tests.helpers.contracts.AlwaysPassesContract"
+                        ],
+                    },
+                    contracts_options=[{"type": "always_passes", "id": "one", "name": "One"}],
+                ),
+                "extra.ini": UserOptions(
+                    session_options={
+                        "root_package": "mypackage",
+                        "contract_types": [
+                            "always_passes: tests.helpers.contracts.AlwaysPassesContract"
+                        ],
+                        "exclude_type_checking_imports": "TRUE_TYPO",
+                    },
+                    contracts_options=[{"type": "always_passes", "id": "two", "name": "Two"}],
+                ),
+            }
+        )
+        settings.configure(
+            USER_OPTION_READERS={"ini": reader, "toml": reader},
+            GRAPH_BUILDER=FakeGraphBuilder(),
+        )
+
+        with pytest.raises(
+            InvalidUserOptions,
+            match=re.escape(
+                "Invalid 'exclude_type_checking_imports' in extra.ini: "
+                "Could not parse a boolean from 'TRUE_TYPO'."
+            ),
+        ):
+            lint_imports(
+                config_filenames=("main.ini", "extra.ini"),
+                limit_to_contracts=("one",),
+                no_logo=True,
+                is_debug_mode=True,
+            )
+
+    def test_native_bool_include_external_packages_with_real_forbidden_contract(self):
+        _register_built_in_contract_types()
+        builder = FakeGraphBuilder()
+        graph = ImportGraph()
+        for module in ("mypackage", "mypackage.a", "sqlalchemy"):
+            graph.add_module(module)
+        builder.inject_graph(graph)
+        settings.configure(GRAPH_BUILDER=builder)
+
+        session_options = {
+            "root_packages": ["mypackage"],
+            "include_external_packages": True,
+        }
+        report = create_report(
+            UserOptions(
+                session_options=session_options,
+                contracts_options=[
+                    {
+                        "type": "forbidden",
+                        "name": "Forbid external",
+                        "source_modules": ["mypackage.a"],
+                        "forbidden_modules": ["sqlalchemy"],
+                    }
+                ],
+            )
+        )
+
+        assert not report.contains_failures
+        assert report.kept_count == 1
+        assert builder.build_arguments["include_external_packages"] is True
+        # Original native boolean value in session_options is preserved without mutation.
+        assert session_options["include_external_packages"] is True
+
+    @pytest.mark.parametrize(
+        "first_options, second_options, expected_build_count",
+        (
+            (
+                {"include_external_packages": "TRUE"},
+                {"include_external_packages": True},
+                1,
+            ),
+            (
+                {},
+                {"include_external_packages": False},
+                1,
+            ),
+            (
+                {"include_external_packages": True},
+                {"include_external_packages": False},
+                2,
+            ),
+        ),
+    )
+    def test_graph_sharing_across_session_boolean_variants(
+        self, first_options, second_options, expected_build_count
+    ):
+        builder = FakeGraphBuilder()
+        reader = FakeMultipleFileUserOptionReader(
+            {
+                "main.ini": UserOptions(
+                    session_options={
+                        "root_package": "mypackage",
+                        "contract_types": [
+                            "always_passes: tests.helpers.contracts.AlwaysPassesContract"
+                        ],
+                        **first_options,
+                    },
+                    contracts_options=[{"type": "always_passes", "name": "One"}],
+                ),
+                "extra.toml": UserOptions(
+                    session_options={
+                        "root_package": "mypackage",
+                        "contract_types": [
+                            "always_passes: tests.helpers.contracts.AlwaysPassesContract"
+                        ],
+                        **second_options,
+                    },
+                    contracts_options=[{"type": "always_passes", "name": "Two"}],
+                ),
+            }
+        )
+        settings.configure(
+            USER_OPTION_READERS={"ini": reader, "toml": reader},
+            GRAPH_BUILDER=builder,
+        )
+        graph = ImportGraph()
+        graph.add_module("mypackage")
+        builder.inject_graph(graph)
+
+        with patch.object(builder, "build", wraps=builder.build) as build:
+            with console.capture():
+                result = lint_imports(config_filenames=("main.ini", "extra.toml"), no_logo=True)
+
+        assert result == SUCCESS
+        assert build.call_count == expected_build_count
+
+    def _configure(
+        self,
+        session_options: dict[str, Any],
+        graph_builder: FakeGraphBuilder | None = None,
+        timer: FakeTimer | None = None,
+    ) -> None:
+        merged_session_options = {
+            **session_options,
+            "contract_types": ["always_passes: tests.helpers.contracts.AlwaysPassesContract"],
+        }
+        reader = FakeUserOptionReader(
+            UserOptions(
+                session_options=merged_session_options,
+                contracts_options=[{"type": "always_passes", "name": "Contract foo"}],
+            )
+        )
+        builder = graph_builder or FakeGraphBuilder()
+        graph = ImportGraph()
+        graph.add_module("mypackage")
+        builder.inject_graph(graph)
+        settings.configure(
+            USER_OPTION_READERS={"foo": reader},
+            GRAPH_BUILDER=builder,
+            TIMER=timer or FakeTimer(),
+            DEFAULT_CACHE_DIR=SOME_CACHE_DIR,
+        )

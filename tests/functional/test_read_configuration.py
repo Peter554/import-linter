@@ -201,3 +201,85 @@ def test_read_config_invalid_utf8_raises_clear_error(tmp_path, filename):
         match="Could not decode configuration file",
     ):
         api.read_configuration(str(config_file))
+
+
+@pytest.mark.parametrize(
+    "option_name",
+    ("include_external_packages", "exclude_type_checking_imports"),
+)
+@pytest.mark.parametrize(
+    "filename, contents_template",
+    (
+        (
+            ".importlinter",
+            "[importlinter]\nroot_package = testpackage\n{option} = yes\n",
+        ),
+        (
+            "pyproject.toml",
+            '[tool.importlinter]\nroot_package = "testpackage"\n{option} = "ture"\n',
+        ),
+        (
+            "importlinter.toml",
+            'root_package = "testpackage"\n{option} = 1\n',
+        ),
+    ),
+)
+def test_read_config_rejects_invalid_session_booleans(
+    tmp_path, option_name, filename, contents_template
+):
+    config_file = tmp_path / filename
+    config_file.write_text(contents_template.format(option=option_name), encoding="utf-8")
+
+    with pytest.raises(InvalidUserOptions, match=f"Invalid '{option_name}'"):
+        api.read_configuration(str(config_file))
+
+
+@pytest.mark.parametrize(
+    "filename, contents, expected_session_options",
+    (
+        (
+            ".importlinter",
+            "[importlinter]\n"
+            "root_package = testpackage\n"
+            "include_external_packages = TRUE\n"
+            "exclude_type_checking_imports = False\n",
+            {
+                "root_packages": ["testpackage"],
+                "include_external_packages": "TRUE",
+                "exclude_type_checking_imports": "False",
+            },
+        ),
+        (
+            "pyproject.toml",
+            "[tool.importlinter]\n"
+            'root_package = "testpackage"\n'
+            "include_external_packages = true\n"
+            'exclude_type_checking_imports = "FALSE"\n',
+            {
+                "root_packages": ["testpackage"],
+                "include_external_packages": "True",
+                "exclude_type_checking_imports": "FALSE",
+            },
+        ),
+        (
+            "importlinter.toml",
+            'root_package = "testpackage"\n'
+            'include_external_packages = "TRUE"\n'
+            "exclude_type_checking_imports = false\n",
+            {
+                "root_packages": ["testpackage"],
+                "include_external_packages": "TRUE",
+                "exclude_type_checking_imports": "False",
+            },
+        ),
+    ),
+)
+def test_read_config_preserves_raw_session_boolean_values(
+    tmp_path, filename, contents, expected_session_options
+):
+    config_file = tmp_path / filename
+    config_file.write_text(contents, encoding="utf-8")
+
+    result = api.read_configuration(str(config_file))
+
+    assert result["session_options"] == expected_session_options

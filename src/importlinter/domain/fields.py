@@ -89,9 +89,14 @@ class BooleanField(Field[bool]):
     A field for single values of booleans.
     """
 
-    def parse(self, raw_data: str | list) -> bool:
+    def parse(self, raw_data: object) -> bool:
         if isinstance(raw_data, list):
             raise ValidationError("Expected a single value, got multiple values.")
+
+        if isinstance(raw_data, bool):
+            return raw_data
+        if not isinstance(raw_data, str):
+            raise ValidationError(f"Could not parse a boolean from '{raw_data}'.")
 
         if raw_data.lower() == "true":
             return True

@@ -319,3 +319,188 @@ def test_windows_terminal_encoding_smoke_test():
 
     with patch.object(output, "console", console):
         cli.lint_imports()
+
+
+class TestSessionBooleanValidation:
+    @pytest.mark.parametrize(
+        "value, expected_exit_code",
+        (
+            ("TrUe", cli.EXIT_STATUS_SUCCESS),
+            ("FaLsE", cli.EXIT_STATUS_ERROR),
+        ),
+    )
+    def test_ini_exclude_type_checking_imports_case_variants(
+        self, tmp_path, monkeypatch, value, expected_exit_code
+    ):
+        config = tmp_path / ".importlinter"
+        config.write_text(
+            "[importlinter]\n"
+            "root_package = testpackage\n"
+            f"exclude_type_checking_imports = {value}\n"
+            "[importlinter:contract:one]\n"
+            "name = Type checking contract\n"
+            "type = forbidden\n"
+            "source_modules = testpackage.high.blue.one\n"
+            "forbidden_modules = testpackage.high.blue.two\n",
+            encoding="utf-8",
+        )
+        monkeypatch.chdir(testpackage_directory)
+
+        result = CliRunner().invoke(
+            cli.lint_imports_command, [str(config), "--no-logo", "--no-cache"]
+        )
+
+        assert result.exit_code == expected_exit_code, result.output
+        if expected_exit_code == cli.EXIT_STATUS_SUCCESS:
+            assert "Type checking contract KEPT" in result.output
+        else:
+            assert "Type checking contract BROKEN" in result.output
+            assert (
+                "testpackage.high.blue.one is not allowed to import testpackage.high.blue.two"
+                in result.output
+            )
+
+    @pytest.mark.parametrize(
+        "filename, template",
+        (
+            (
+                "pyproject.toml",
+                "[tool.importlinter]\n"
+                'root_package = "testpackage"\n'
+                "include_external_packages = {value}\n\n"
+                "[[tool.importlinter.contracts]]\n"
+                'name = "External contract"\n'
+                'type = "forbidden"\n'
+                'source_modules = ["testpackage.high.blue"]\n'
+                'forbidden_modules = ["sqlalchemy"]\n',
+            ),
+            (
+                "importlinter.toml",
+                'root_package = "testpackage"\n'
+                "include_external_packages = {value}\n\n"
+                "[[contracts]]\n"
+                'name = "External contract"\n'
+                'type = "forbidden"\n'
+                'source_modules = ["testpackage.high.blue"]\n'
+                'forbidden_modules = ["sqlalchemy"]\n',
+            ),
+        ),
+    )
+    @pytest.mark.parametrize(
+        "value, expected_exit_code",
+        (
+            ('"TrUe"', cli.EXIT_STATUS_SUCCESS),
+            ('"FaLsE"', cli.EXIT_STATUS_ERROR),
+        ),
+    )
+    def test_toml_include_external_packages_native_and_string_variants(
+        self, tmp_path, monkeypatch, filename, template, value, expected_exit_code
+    ):
+        config = tmp_path / filename
+        config.write_text(template.format(value=value), encoding="utf-8")
+        monkeypatch.chdir(testpackage_directory)
+
+        result = CliRunner().invoke(
+            cli.lint_imports_command, [str(config), "--no-logo", "--no-cache"]
+        )
+
+        assert result.exit_code == expected_exit_code, result.output
+        if expected_exit_code == cli.EXIT_STATUS_SUCCESS:
+            assert "External contract KEPT" in result.output
+        else:
+            assert (
+                "The top level configuration must have include_external_packages=True"
+                in result.output
+            )
+
+    @pytest.mark.parametrize(
+        "option_name",
+        ("include_external_packages", "exclude_type_checking_imports"),
+    )
+    @pytest.mark.parametrize(
+        "invalid_value, expected_detail",
+        (
+            ("treu", "Could not parse a boolean from 'treu'."),
+            ("yes", "Could not parse a boolean from 'yes'."),
+            ("1", "Could not parse a boolean from '1'."),
+        ),
+    )
+    def test_ini_rejects_invalid_session_boolean(
+        self, tmp_path, monkeypatch, option_name, invalid_value, expected_detail
+    ):
+        config = tmp_path / ".importlinter"
+        config.write_text(
+            "[importlinter]\n"
+            "root_package = testpackage\n"
+            f"{option_name} = {invalid_value}\n"
+            "[importlinter:contract:one]\n"
+            "name = Kept\n"
+            "type = forbidden\n"
+            "source_modules = testpackage.high.blue.one\n"
+            "forbidden_modules = testpackage.low\n",
+            encoding="utf-8",
+        )
+        monkeypatch.chdir(testpackage_directory)
+
+        result = CliRunner().invoke(
+            cli.lint_imports_command, [str(config), "--no-logo", "--no-cache"]
+        )
+
+        assert result.exit_code == cli.EXIT_STATUS_ERROR
+        assert f"Invalid '{option_name}'" in result.output
+        assert expected_detail in result.output
+        assert "Traceback" not in result.output
+
+    @pytest.mark.parametrize(
+        "option_name",
+        ("include_external_packages", "exclude_type_checking_imports"),
+    )
+    @pytest.mark.parametrize(
+        "toml_literal, expected_detail",
+        (
+            ('"treu"', "Could not parse a boolean from 'treu'."),
+            ('"yes"', "Could not parse a boolean from 'yes'."),
+            ("1", "Could not parse a boolean from '1'."),
+        ),
+    )
+    @pytest.mark.parametrize(
+        "filename, header, contract_header",
+        (
+            ("pyproject.toml", "[tool.importlinter]", "[[tool.importlinter.contracts]]"),
+            ("importlinter.toml", "", "[[contracts]]"),
+        ),
+    )
+    def test_toml_rejects_invalid_session_boolean(
+        self,
+        tmp_path,
+        monkeypatch,
+        option_name,
+        toml_literal,
+        expected_detail,
+        filename,
+        header,
+        contract_header,
+    ):
+        config = tmp_path / filename
+        prefix = f"{header}\n" if header else ""
+        config.write_text(
+            f"{prefix}"
+            'root_package = "testpackage"\n'
+            f"{option_name} = {toml_literal}\n\n"
+            f"{contract_header}\n"
+            'name = "Kept"\n'
+            'type = "forbidden"\n'
+            'source_modules = ["testpackage.high.blue.one"]\n'
+            'forbidden_modules = ["testpackage.low"]\n',
+            encoding="utf-8",
+        )
+        monkeypatch.chdir(testpackage_directory)
+
+        result = CliRunner().invoke(
+            cli.lint_imports_command, [str(config), "--no-logo", "--no-cache"]
+        )
+
+        assert result.exit_code == cli.EXIT_STATUS_ERROR
+        assert f"Invalid '{option_name}'" in result.output
+        assert expected_detail in result.output
+        assert "Traceback" not in result.output
