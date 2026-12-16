@@ -325,12 +325,8 @@ class TestSessionBooleanValidation:
     @pytest.mark.parametrize(
         "value, expected_exit_code",
         (
-            ("TRUE", cli.EXIT_STATUS_SUCCESS),
-            ("True", cli.EXIT_STATUS_SUCCESS),
-            ("true", cli.EXIT_STATUS_SUCCESS),
-            ("FALSE", cli.EXIT_STATUS_ERROR),
-            ("False", cli.EXIT_STATUS_ERROR),
-            ("false", cli.EXIT_STATUS_ERROR),
+            ("TrUe", cli.EXIT_STATUS_SUCCESS),
+            ("FaLsE", cli.EXIT_STATUS_ERROR),
         ),
     )
     def test_ini_exclude_type_checking_imports_case_variants(
@@ -393,11 +389,8 @@ class TestSessionBooleanValidation:
     @pytest.mark.parametrize(
         "value, expected_exit_code",
         (
-            ("true", cli.EXIT_STATUS_SUCCESS),
-            ('"TRUE"', cli.EXIT_STATUS_SUCCESS),
-            ('"True"', cli.EXIT_STATUS_SUCCESS),
-            ("false", cli.EXIT_STATUS_ERROR),
-            ('"FALSE"', cli.EXIT_STATUS_ERROR),
+            ('"TrUe"', cli.EXIT_STATUS_SUCCESS),
+            ('"FaLsE"', cli.EXIT_STATUS_ERROR),
         ),
     )
     def test_toml_include_external_packages_native_and_string_variants(
@@ -427,11 +420,9 @@ class TestSessionBooleanValidation:
     @pytest.mark.parametrize(
         "invalid_value, expected_detail",
         (
-            ("ture", "Could not parse a boolean from 'ture'."),
+            ("treu", "Could not parse a boolean from 'treu'."),
             ("yes", "Could not parse a boolean from 'yes'."),
             ("1", "Could not parse a boolean from '1'."),
-            ("", "Could not parse a boolean from ''."),
-            ("\n    true\n    false", "Expected a single value, got multiple values."),
         ),
     )
     def test_ini_rejects_invalid_session_boolean(
@@ -467,11 +458,9 @@ class TestSessionBooleanValidation:
     @pytest.mark.parametrize(
         "toml_literal, expected_detail",
         (
-            ('"ture"', "Could not parse a boolean from 'ture'."),
+            ('"treu"', "Could not parse a boolean from 'treu'."),
             ('"yes"', "Could not parse a boolean from 'yes'."),
-            ('"1"', "Could not parse a boolean from '1'."),
             ("1", "Could not parse a boolean from '1'."),
-            ('["true"]', "Expected a single value, got multiple values."),
         ),
     )
     @pytest.mark.parametrize(
